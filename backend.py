@@ -3,17 +3,17 @@ import pandas as pd
 import feedparser
 import requests
 import os
+import time
 
 DB_DIR = os.path.join(os.getcwd(), 'data')
 if not os.path.exists(DB_DIR):
     os.makedirs(DB_DIR)
     
 DB_NAME = os.path.join(DB_DIR, "jobs_database.db")
-# --- NEW: A dedicated database just for saved jobs to prevent conflicts ---
 SAVED_DB_NAME = os.path.join(DB_DIR, "saved_jobs_v2.db") 
 
 def init_db():
-    """Initializes the database with the new LOCATION column."""
+    """Initializes the database with the LOCATION column."""
     conn = sqlite3.connect(DB_NAME)
     c = conn.cursor()
     c.execute('''
@@ -30,6 +30,45 @@ def init_db():
     ''')
     conn.commit()
     conn.close()
+
+def publish_recruiter_job(title, company, location, description, apply_link=""):
+    """Publishes a recruiter-created job directly into the live jobs database."""
+    init_db()
+    conn = sqlite3.connect(DB_NAME)
+    c = conn.cursor()
+    
+    # Generate a unique internal link if the recruiter didn't provide an external apply URL
+    if not apply_link or not apply_link.strip():
+        slug = f"{company}_{title}".lower().replace(" ", "-")
+        apply_link = f"https://jobmatcher.portal/apply/{slug}-{int(time.time())}"
+    else:
+        apply_link = apply_link.strip()
+        if not apply_link.startswith(("http://", "https://", "mailto:")):
+            if "@" in apply_link:
+                apply_link = f"mailto:{apply_link}"
+            else:
+                apply_link = f"https://{apply_link}"
+
+    c.execute("SELECT id FROM jobs WHERE link = ?", (apply_link,))
+    if c.fetchone() is not None:
+        conn.close()
+        return False, "A job with this application link already exists in the database."
+
+    c.execute(
+        "INSERT INTO jobs (title, company, location, description, link, source) VALUES (?, ?, ?, ?, ?, ?)",
+        (title.strip(), company.strip(), location.strip() or "Remote / India", description.strip(), apply_link, "Recruiter Portal")
+    )
+    conn.commit()
+    conn.close()
+    return True, apply_link
+
+def get_recruiter_jobs():
+    """Returns all jobs published via the Recruiter Portal."""
+    init_db()
+    conn = sqlite3.connect(DB_NAME)
+    df = pd.read_sql_query("SELECT * FROM jobs WHERE source = 'Recruiter Portal' ORDER BY id DESC", conn)
+    conn.close()
+    return df
 
 def fetch_rss_jobs():
     """Fetches LIVE jobs and safely extracts Location."""
@@ -98,8 +137,9 @@ def insert_dummy_jobs():
 
 def get_all_jobs():
     """Returns all jobs as a Pandas DataFrame."""
+    init_db()
     conn = sqlite3.connect(DB_NAME)
-    df = pd.read_sql_query("SELECT * FROM jobs", conn)
+    df = pd.read_sql_query("SELECT * FROM jobs ORDER BY id DESC", conn)
     conn.close()
     return df
 
@@ -111,9 +151,8 @@ def clear_database():
     conn.commit()
     conn.close()
 
-# --- THE UPDATED SAVED JOBS FUNCTIONS ---
+# --- SAVED JOBS FUNCTIONS ---
 def save_jobs_for_users(current_user, job_title, company_name, job_link):
-    # Using the NEW database file name
     conn = sqlite3.connect(SAVED_DB_NAME)
     cursor = conn.cursor()
 
@@ -146,26 +185,19 @@ def save_jobs_for_users(current_user, job_title, company_name, job_link):
     return True
 
 def get_saved_jobs(current_user):
-    # Using the NEW database file name
     conn = sqlite3.connect(SAVED_DB_NAME)
-    
     try:
         query = "SELECT title, company, job_link FROM saved_jobs WHERE user_id = ?"
         df = pd.read_sql_query(query, conn, params=(current_user,))
     except Exception:
-        # If the table doesn't exist yet, return an empty dataframe
         df = pd.DataFrame(columns=['title', 'company', 'job_link'])
-        
     conn.close()
     return df
 
 def remove_saved_job(current_user, job_link):
     """Removes a saved job from a user's profile."""
-    # Using the NEW database file name
     conn = sqlite3.connect(SAVED_DB_NAME)
     c = conn.cursor()
-    
-    # Updated to match the user_id column name
     c.execute("DELETE FROM saved_jobs WHERE user_id = ? AND job_link = ?", (current_user, job_link))
     conn.commit()
     conn.close()

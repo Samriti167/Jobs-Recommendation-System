@@ -1,14 +1,32 @@
-# ai_engine.py
-import PyPDF2
+import os
 import re
+import PyPDF2
+import streamlit as st
+from dotenv import load_dotenv
+import google.generativeai as genai
 from sentence_transformers import SentenceTransformer
 from sklearn.metrics.pairwise import cosine_similarity
-import streamlit as st
 
-# Load the model only once
+load_dotenv()
+GEMINI_API_KEY = os.getenv("GEMINI_API_KEY")
+
+if GEMINI_API_KEY:
+    genai.configure(api_key=GEMINI_API_KEY)
+
 @st.cache_resource
 def load_model():
     return SentenceTransformer('all-MiniLM-L6-v2')
+
+def ask_gemini(prompt):
+    """Centralized Gemini API helper used across Job Seeker and Recruiter dashboards."""
+    if not GEMINI_API_KEY:
+        return "Error: GEMINI_API_KEY is missing in your .env file."
+    try:
+        model = genai.GenerativeModel('gemini-3.5-flash-lite')
+        response = model.generate_content(prompt)
+        return response.text
+    except Exception as e:
+        return f"Error connecting to Gemini AI: {e}"
 
 def clean_text(text):
     """Cleans text by removing special characters and extra spaces."""
@@ -30,24 +48,16 @@ def calculate_similarity(resume_text, job_descriptions):
     model = load_model()
     resume_embedding = model.encode(resume_text)
     job_embeddings = model.encode(job_descriptions)
-    
-    # Calculate scores
     scores = cosine_similarity([resume_embedding], job_embeddings)[0]
     return scores
 
 skills_list = [
-    "python","java","c++","machine learning","deep learning",
-    "data science","sql","tensorflow","pytorch","nlp",
-    "pandas","numpy","scikit-learn","docker","kubernetes",
-    "aws","git","flask","django","react","javascript"
+    "python", "java", "c++", "machine learning", "deep learning",
+    "data science", "sql", "tensorflow", "pytorch", "nlp",
+    "pandas", "numpy", "scikit-learn", "docker", "kubernetes",
+    "aws", "git", "flask", "django", "react", "javascript"
 ]
 
 def extract_skills(text):
     text = text.lower()
-    found_skills = []
-
-    for skill in skills_list:
-        if skill in text:
-            found_skills.append(skill)
-
-    return found_skills
+    return [skill for skill in skills_list if skill in text]

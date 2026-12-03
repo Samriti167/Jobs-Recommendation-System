@@ -7,11 +7,10 @@ def make_hashes(password):
 
 # Database Connection
 def create_connection():
-    # check_same_thread=False is needed for Streamlit's execution model
     conn = sqlite3.connect('users.db', check_same_thread=False)
     return conn
 
-# Create Table
+# Create Table - Added 'role' column
 def create_usertable():
     conn = create_connection()
     c = conn.cursor()
@@ -22,23 +21,24 @@ def create_usertable():
             email TEXT UNIQUE,
             password TEXT,
             phone_number TEXT,
-            professional_status TEXT
+            professional_status TEXT,
+            role TEXT
         )
     ''')
     conn.commit()
     conn.close()
 
-# Add New User
-def add_userdata(first_name, last_name, email, password, phone, status):
+# Add New User - Added 'role' parameter
+def add_userdata(first_name, last_name, email, password, phone, status, role):
     conn = create_connection()
     c = conn.cursor()
     try:
-        c.execute('INSERT INTO userstable(first_name, last_name, email, password, phone_number, professional_status) VALUES (?,?,?,?,?,?)',
-                  (first_name, last_name, email, password, phone, status))
+        c.execute('INSERT INTO userstable(first_name, last_name, email, password, phone_number, professional_status, role) VALUES (?,?,?,?,?,?,?)',
+                  (first_name, last_name, email, password, phone, status, role))
         conn.commit()
         return True
     except sqlite3.IntegrityError:
-        return False # Email already exists in the database
+        return False # Email already exists
     finally:
         conn.close()
 
