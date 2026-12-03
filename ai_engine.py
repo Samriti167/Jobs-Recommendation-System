@@ -8,7 +8,9 @@ from sentence_transformers import SentenceTransformer
 from sklearn.metrics.pairwise import cosine_similarity
 
 load_dotenv()
-GEMINI_API_KEY = os.getenv("GEMINI_API_KEY")
+
+# Reads from .env locally, or falls back to Streamlit Cloud Secrets
+GEMINI_API_KEY = os.getenv("GEMINI_API_KEY") or st.secrets.get("GEMINI_API_KEY")
 
 if GEMINI_API_KEY:
     genai.configure(api_key=GEMINI_API_KEY)
@@ -20,7 +22,7 @@ def load_model():
 def ask_gemini(prompt):
     """Centralized Gemini API helper used across Job Seeker and Recruiter dashboards."""
     if not GEMINI_API_KEY:
-        return "Error: GEMINI_API_KEY is missing in your .env file."
+        return "Error: GEMINI_API_KEY is missing in your .env or Streamlit Secrets."
     try:
         model = genai.GenerativeModel('gemini-3.5-flash-lite')
         response = model.generate_content(prompt)
